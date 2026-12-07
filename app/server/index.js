@@ -4,6 +4,8 @@ import { pool } from './db.js'
 import { jurnal } from './jurnal.js'
 import statistici from './rute/statistici.js'
 import rutaJurnal from './rute/jurnal.js'
+import auth from './rute/auth.js'
+import { cereToken } from './autentificare.js'
 
 const app = express()
 
@@ -18,12 +20,15 @@ app.use(cors())
 app.use(jurnal)
 app.use(express.json())
 
+// Montarea rutei de autentificare (trebuie pusă după express.json())
+app.use('/api/auth', auth)
+
 // Exercițiul 1c: Ruta de ecou
 app.all('/api/ecou/:id', (req, res) => {
   res.json({ params: req.params, query: req.query, body: req.body })
 })
 
-// Exercițiul 1b: Toate destinațiile
+// Exercițiul 1b: Toate destinațiile (Ruta GET rămâne publică)
 app.get('/api/destinatii', async (req, res) => {
   const [randuri] = await pool.query(
     'SELECT id, oras, tara, zile, vizitat FROM destinatii ORDER BY id'
@@ -37,7 +42,7 @@ app.get('/api/destinatii', async (req, res) => {
   )
 })
 
-// Exercițiul 5a: Ruta de căutare exactă după oraș (trebuie pusă înainte de /:id dacă ar exista GET /:id)
+// Exercițiul 5a: Ruta de căutare exactă după oraș (publică)
 app.get('/api/destinatii/caut', async (req, res) => {
   const oras = req.query.oras ?? ''
   const [randuri] = await pool.query(
@@ -53,8 +58,8 @@ app.get('/api/destinatii/caut', async (req, res) => {
   )
 })
 
-// Exercițiul 2: Adăugarea unei destinații cu validare
-app.post('/api/destinatii', async (req, res) => {
+// Exercițiul 2 & Laborator 6 (Protejată cu cereToken): Adăugarea unei destinații
+app.post('/api/destinatii', cereToken, async (req, res) => {
   const { oras, tara, zile } = req.body
 
   if (
@@ -84,8 +89,8 @@ app.post('/api/destinatii', async (req, res) => {
   })
 })
 
-// Exercițiul 3a: Marcarea ca vizitat / nevizitat
-app.patch('/api/destinatii/:id', async (req, res) => {
+// Exercițiul 3a & Laborator 6 (Protejată cu cereToken): Marcarea ca vizitat / nevizitat
+app.patch('/api/destinatii/:id', cereToken, async (req, res) => {
   const { id } = req.params
   const { vizitat } = req.body
 
@@ -113,6 +118,16 @@ app.patch('/api/destinatii/:id', async (req, res) => {
     id: String(d.id),
     vizitat: Boolean(d.vizitat),
   })
+})
+
+// Laborator 6 (Exercițiul 2c - Protejată cu cereToken): Noua rută de ștergere
+app.delete('/api/destinatii/:id', cereToken, async (req, res) => {
+  const [rezultat] = await pool.query('DELETE FROM destinatii WHERE id = ?', [req.params.id])
+
+  if (rezultat.affectedRows === 0) {
+    return res.status(404).json({ eroare: 'Destinația nu există.' })
+  }
+  res.status(204).end()
 })
 
 // Rute montate (Exercițiul 3c și 4b)
